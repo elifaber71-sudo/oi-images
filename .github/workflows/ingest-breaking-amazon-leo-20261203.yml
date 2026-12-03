@@ -1,0 +1,38 @@
+name: ingest-breaking-amazon-leo-20261203
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode staging into image, commit, remove ingest files
+        run: |
+          set -euo pipefail
+          mkdir -p breaking
+          while read -r name size; do
+            [ -n "$name" ] || continue
+            cat staging/breaking/"${name}".part* | base64 -d > "breaking/${name}"
+            got=$(wc -c < "breaking/${name}")
+            echo "decoded ${name}: got=${got} expected=${size}"
+            if [ "$got" -ne "$size" ]; then
+              echo "SIZE MISMATCH for ${name}" >&2
+              exit 1
+            fi
+            head=$(od -An -tx1 -N3 "breaking/${name}" | tr -d ' \n')
+            if [ "$head" != "ffd8ff" ]; then
+              echo "NOT A JPEG: ${name} magic=${head}" >&2
+              exit 1
+            fi
+          done < staging/breaking/SIZES.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf staging/breaking
+          rm -f .github/workflows/ingest-breaking-amazon-leo-20261203.yml
+          git add breaking
+          git add -A staging .github || true
+          git status
+          git commit -m "Add breaking Amazon Leo New Glenn image and remove ingest workflow"
+          git push
