@@ -1,0 +1,47 @@
+name: oi-ingest
+# Permanent. Triggered by a push that adds/changes staging/<dest>/SIZES.txt.
+# Decodes staging/<dest>/<file>.part* (base64 text) -> <dest>/<file>, checks byte size + JPEG/PNG magic,
+# commits the images, deletes staging/<dest>. SIZES.txt lines: "<filename> <expected-bytes>".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'staging/*/SIZES.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: oi-ingest
+  cancel-in-progress: false
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode staging into images, commit, clean staging
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          n=0
+          for sizes in staging/*/SIZES.txt; do
+            dest=$(basename "$(dirname "$sizes")")
+            mkdir -p "$dest"
+            while read -r name size; do
+              [ -n "$name" ] || continue
+              parts=(staging/"$dest"/"$name".part*)
+              if [ "${#parts[@]}" -eq 0 ]; then echo "MISSING PARTS for $dest/$name" >&2; exit 1; fi
+              cat "${parts[@]}" | base64 -d > "$dest/$name"
+              got=$(wc -c < "$dest/$name")
+              echo "decoded $dest/$name got=$got expected=$size parts=${#parts[@]}"
+              if [ "$got" -ne "$size" ]; then echo "SIZE MISMATCH $dest/$name" >&2; exit 1; fi
+              magic=$(od -An -tx1 -N3 "$dest/$name" | tr -d ' \n')
+              case "$magic" in ffd8ff|89504e) ;; *) echo "NOT JPEG/PNG: $dest/$name magic=$magic" >&2; exit 1;; esac
+              n=$((n+1))
+            done < "$sizes"
+            rm -rf "staging/$dest"
+          done
+          git config user.name "oi-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "oi-ingest: add $n image(s)"
+          git push
