@@ -1,0 +1,12 @@
+aquarius.png 1389524
+aries.png 1698883
+cancer.png 1808092
+capricorn.png 1765820
+gemini.png 1892660
+leo.png 1821789
+libra.png 1346467
+pisces.png 1576369
+sagittarius.png 1550180
+scorpio.png 1778578
+taurus.png 1708660
+virgo.png 1472137
